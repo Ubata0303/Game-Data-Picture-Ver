@@ -1,10 +1,21 @@
 // ============================================================
-// データ保存層：IndexedDB 大容量ストレージ ＋ MQTT over WebSocket (WSS) リアルタイム同期
+// データ保存・リアルタイム同期層 (store.js)
 // ------------------------------------------------------------
-// アカウント登録・ログイン・外部設定は一切不要！
-// 容量無制限の IndexedDB 搭載：作図を何百枚描いても絶対に容量オーバーで止まりません。
-// オフラインキュー機能搭載：ネット切断中に打ち込んだデータは端末に保存され、
-// 再接続した瞬間に自動で全件送信＆他端末と完全同期されます。
+// 【後任者向け・仕組みの概要】
+// 起動時 (window.createStore) に config.js の設定を見て自動でモードを選びます。
+//
+// 1. FirebaseStore（本番メイン・最優先）
+//    - config.js に window.FIREBASE_CONFIG が設定されている場合に使用。
+//    - Google Cloud Firestore を介して複数端末でリアルタイム同期します。
+//    - enablePersistence() により、オフライン時でも手元端末に一時保存され、
+//      電波復帰時に自動でクラウドへ送信・同期されます。
+//    - Firestore コレクション構造:
+//        games/{gameId}                  : 試合メタ情報 (name, createdAt 等)
+//        games/{gameId}/plays/{playId}   : 各プレー情報 (qtr, down, dist, drawing 等)
+//
+// 2. CloudSyncStore（フォールバック / ローカルお試し用）
+//    - config.js の FIREBASE_CONFIG が null の場合に使用。
+//    - IndexedDB（ローカル保存）＋ MQTT over WebSocket で同期します。
 // ============================================================
 (function () {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -906,6 +917,9 @@
   window.createStore = async function () {
     const cfg = window.FIREBASE_CONFIG;
     if (cfg && cfg.apiKey && cfg.projectId) {
+      if (typeof window.ensureFirebaseAuth === 'function') {
+        await window.ensureFirebaseAuth(cfg);
+      }
       console.log('Google Cloud Firestore モードで起動中...');
       return new FirebaseStore(cfg);
     }
